@@ -3,19 +3,6 @@ Standardized Model Architectures for 3D Medical Imaging, 2D Vision & Remote Sens
 Bi-Temporal/Sequential Satellite Analysis, and Tabular/Bioinformatics.
 """
 
-from ag_models.models.medical import (
-    CoSeg_WaveAttn_SOPSegLiverNet,
-    CoSegWaveAttnSOPSegNet,
-    MultiTaskLiverNet_MSFF,
-    MultiTaskMSFFNet,
-    ResVNetFusion,
-    WaveAttn_SOPSegLiverNet,
-    WaveAttnSOPSegNet,
-    WaveCo_MTLNet,
-    WaveCoMTLNet,
-    WeedSenseLiverNet,
-    WeedSenseNet,
-)
 from ag_models.models.remote_sensing import (
     BiSAMCD,
     BITChangeDetector,
@@ -61,18 +48,6 @@ from ag_models.models.vision_2d import (
 )
 
 __all__ = [
-    # 3D / 2D Medical Multi-Task Models
-    "WaveCoMTLNet",
-    "WaveCo_MTLNet",
-    "WaveAttnSOPSegNet",
-    "WaveAttn_SOPSegLiverNet",
-    "CoSegWaveAttnSOPSegNet",
-    "CoSeg_WaveAttn_SOPSegLiverNet",
-    "WeedSenseNet",
-    "WeedSenseLiverNet",
-    "MultiTaskMSFFNet",
-    "MultiTaskLiverNet_MSFF",
-    "ResVNetFusion",
     # 2D Vision & Remote Sensing Models
     "SMPSegmentationModel",
     "build_segmentation_model",
