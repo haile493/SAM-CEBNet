@@ -1478,10 +1478,16 @@ class SAMCEBNet(BaseModel):
         sam_arch: str = "sam2_hiera_tiny",
         sam_version: str = "sam2",
         num_concepts: int = 4,
+        use_sam: bool = True,
+        use_cgfe_casc: bool = True,
+        use_edge_branch: bool = True,
     ):
         if pretrained_sam is None:
             pretrained_sam = bool(pretrained_backbone)
         self.sam_version = sam_version.lower()
+        self.use_sam = bool(use_sam)
+        self.use_cgfe_casc = bool(use_cgfe_casc)
+        self.use_edge_branch = bool(use_edge_branch)
         config = ModelConfig(
             arch="sam3_cebnet" if self.sam_version == "sam3" else "sam_cebnet",
             dims=2,
@@ -1497,6 +1503,9 @@ class SAMCEBNet(BaseModel):
                 "sam_arch": sam_arch,
                 "sam_version": self.sam_version,
                 "num_concepts": num_concepts,
+                "use_sam": self.use_sam,
+                "use_cgfe_casc": self.use_cgfe_casc,
+                "use_edge_branch": self.use_edge_branch,
             },
         )
         super().__init__(config=config)
@@ -1509,78 +1518,102 @@ class SAMCEBNet(BaseModel):
             pretrained=pretrained_backbone,
             pretrained_arch=pretrained_arch,
         )
-        if self.sam_version == "sam3" or "sam3" in sam_arch.lower():
-            self.sam_adapter = SAM3FoundationAdapter(
-                stage_channels=stage_c,
-                sam_arch=sam_arch,
-                pretrained_sam=pretrained_sam,
-                num_concepts=num_concepts,
-            )
+        if self.use_sam:
+            if self.sam_version == "sam3" or "sam3" in sam_arch.lower():
+                self.sam_adapter = SAM3FoundationAdapter(
+                    stage_channels=stage_c,
+                    sam_arch=sam_arch,
+                    pretrained_sam=pretrained_sam,
+                    num_concepts=num_concepts,
+                )
+            else:
+                self.sam_adapter = SAMFoundationAdapter(
+                    stage_channels=stage_c,
+                    sam_arch=sam_arch,
+                    pretrained_sam=pretrained_sam,
+                )
+            # Group pretrained foundation encoders under `self.backbone` for differential LR fine-tuning
+            self.backbone = nn.ModuleList([self.cnn_backbone, self.sam_adapter.sam_encoder])
         else:
-            self.sam_adapter = SAMFoundationAdapter(
-                stage_channels=stage_c,
-                sam_arch=sam_arch,
-                pretrained_sam=pretrained_sam,
-            )
-        # Group pretrained foundation encoders under `self.backbone` for differential LR fine-tuning
-        self.backbone = nn.ModuleList([self.cnn_backbone, self.sam_adapter.sam_encoder])
+            self.sam_adapter = None
+            self.backbone = nn.ModuleList([self.cnn_backbone])
 
         # 2. CBRNet Scale & Corner Enhancement (CASC + CGFE + LWCA + BiFPN)
-        self.casc3 = CASCBlock(stage_c[2], stage_c[2])
-        self.casc4 = CASCBlock(stage_c[3], stage_c[3])
-        self.cgfe_blocks = nn.ModuleList([CGFEModule(c) for c in stage_c])
-        self.lwca_blocks = nn.ModuleList(
-            [LWCAAttention(c, window_size=window_size, num_heads=4) for c in stage_c]
-        )
+        if self.use_cgfe_casc:
+            self.casc3 = CASCBlock(stage_c[2], stage_c[2])
+            self.casc4 = CASCBlock(stage_c[3], stage_c[3])
+            self.cgfe_blocks = nn.ModuleList([CGFEModule(c) for c in stage_c])
+            self.lwca_blocks = nn.ModuleList(
+                [LWCAAttention(c, window_size=window_size, num_heads=4) for c in stage_c]
+            )
+        else:
+            self.casc3 = None
+            self.casc4 = None
+            self.cgfe_blocks = None
+            self.lwca_blocks = None
         self.bifpn = BiFPNFeatureFusion(in_channels_list=stage_c, out_channels=fpn_channels)
 
         # 3. EdgeRefNet Single-Image High-Frequency Edge Path & Cross-Attention Refinement
-        self.edge_ref_branch = SingleImageEdgeRefBranch(
-            stage_channels=stage_c,
-            edge_channels=base_channels,
-            sem_channels=fpn_channels,
-            num_heads=4,
-        )
-        self.sem_edge_fusion = nn.Sequential(
-            nn.Conv2d(fpn_channels * 2, fpn_channels, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(fpn_channels),
-            nn.GELU(),
-        )
-        nn.init.constant_(self.sem_edge_fusion[1].weight, 0.2)
-        nn.init.zeros_(self.sem_edge_fusion[1].bias)
+        if self.use_edge_branch:
+            self.edge_ref_branch = SingleImageEdgeRefBranch(
+                stage_channels=stage_c,
+                edge_channels=base_channels,
+                sem_channels=fpn_channels,
+                num_heads=4,
+            )
+            self.sem_edge_fusion = nn.Sequential(
+                nn.Conv2d(fpn_channels * 2, fpn_channels, kernel_size=3, padding=1, bias=False),
+                nn.BatchNorm2d(fpn_channels),
+                nn.GELU(),
+            )
+            nn.init.constant_(self.sem_edge_fusion[1].weight, 0.2)
+            nn.init.zeros_(self.sem_edge_fusion[1].bias)
+            self.edge_mask_refiner = nn.Sequential(
+                nn.Conv2d(fpn_channels + 2, base_channels, kernel_size=3, padding=1, bias=False),
+                nn.BatchNorm2d(base_channels),
+                nn.ReLU(inplace=True),
+                nn.Conv2d(base_channels, num_classes, kernel_size=1),
+            )
+            nn.init.zeros_(self.edge_mask_refiner[-1].weight)
+            nn.init.zeros_(self.edge_mask_refiner[-1].bias)
+            self.bnd_logit_alpha = nn.Parameter(torch.tensor(0.6))
+        else:
+            self.edge_ref_branch = None
+            self.sem_edge_fusion = None
+            self.edge_mask_refiner = None
+            self.bnd_logit_alpha = None
 
-        # 4. CBRNet Dual-Stream Boundary Refinement (DSBR) Decoder + EdgeRefNet Residual Mask Refiner
+        # 4. CBRNet Dual-Stream Boundary Refinement (DSBR) Decoder
         self.dsbr = DSBRDecoder(in_channels=fpn_channels, mid_channels=base_channels, num_classes=num_classes)
-        self.edge_mask_refiner = nn.Sequential(
-            nn.Conv2d(fpn_channels + 2, base_channels, kernel_size=3, padding=1, bias=False),
-            nn.BatchNorm2d(base_channels),
-            nn.ReLU(inplace=True),
-            nn.Conv2d(base_channels, num_classes, kernel_size=1),
-        )
-        nn.init.zeros_(self.edge_mask_refiner[-1].weight)
-        nn.init.zeros_(self.edge_mask_refiner[-1].bias)
-        self.bnd_logit_alpha = nn.Parameter(torch.tensor(0.6))
 
     def forward(self, x: torch.Tensor) -> ModelOutput:
         h, w = x.shape[-2:]
         cnn_feats = self.cnn_backbone(x)
-        sam_feats = self.sam_adapter(x, cnn_feats)
+        sam_feats = self.sam_adapter(x, cnn_feats) if (self.use_sam and self.sam_adapter is not None) else cnn_feats
 
         c1, c2, c3, c4 = sam_feats
-        c3 = self.casc3(c3)
-        c4 = self.casc4(c4)
+        if self.use_cgfe_casc and self.casc3 is not None:
+            c3 = self.casc3(c3)
+            c4 = self.casc4(c4)
 
-        raw_feats = [c1, c2, c3, c4]
-        enhanced_feats: List[torch.Tensor] = []
-        corner_attns: List[torch.Tensor] = []
-        corner_resps: List[torch.Tensor] = []
+            raw_feats = [c1, c2, c3, c4]
+            enhanced_feats: List[torch.Tensor] = []
+            corner_attns: List[torch.Tensor] = []
+            corner_resps: List[torch.Tensor] = []
 
-        for feat, cgfe, lwca in zip(raw_feats, self.cgfe_blocks, self.lwca_blocks):
-            f_cgfe, attn_map, r_norm = cgfe(feat)
-            f_lwca = lwca(f_cgfe)
-            enhanced_feats.append(f_lwca)
-            corner_attns.append(attn_map)
-            corner_resps.append(r_norm)
+            for feat, cgfe, lwca in zip(raw_feats, self.cgfe_blocks, self.lwca_blocks):
+                f_cgfe, attn_map, r_norm = cgfe(feat)
+                f_lwca = lwca(f_cgfe)
+                enhanced_feats.append(f_lwca)
+                corner_attns.append(attn_map)
+                corner_resps.append(r_norm)
+        else:
+            enhanced_feats = [c1, c2, c3, c4]
+            corner_attns = [
+                torch.ones((x.shape[0], 1, f.shape[2], f.shape[3]), device=x.device, dtype=f.dtype)
+                for f in enhanced_feats
+            ]
+            corner_resps = []
 
         p_outs = self.bifpn(enhanced_feats)
         p1_size = p_outs[0].shape[-2:]
@@ -1588,28 +1621,39 @@ class SAMCEBNet(BaseModel):
         for p_lvl in p_outs[1:]:
             f_sem = f_sem + F.interpolate(p_lvl, size=p1_size, mode="bilinear", align_corners=False)
 
-        # EdgeRefNet high-frequency edge extraction & cross-attention refinement
-        edge_out = self.edge_ref_branch(x, enhanced_feats, corner_attns, f_sem)
-        edge_delta = self.sem_edge_fusion(torch.cat([edge_out["refined_sem"] - f_sem, edge_out["edge_feat"]], dim=1))
-        f_joint = f_sem + edge_delta
+        if self.use_edge_branch and self.edge_ref_branch is not None:
+            # EdgeRefNet high-frequency edge extraction & cross-attention refinement
+            edge_out = self.edge_ref_branch(x, enhanced_feats, corner_attns, f_sem)
+            edge_delta = self.sem_edge_fusion(torch.cat([edge_out["refined_sem"] - f_sem, edge_out["edge_feat"]], dim=1))
+            f_joint = f_sem + edge_delta
 
-        dsbr_out = self.dsbr(f_joint)
-        base_seg_s2 = dsbr_out["seg_logits"]
-        edge_prob_s2 = torch.sigmoid(edge_out["edge_logits_low"])
-        seg_prob_s2 = torch.sigmoid(base_seg_s2)
-        refined_seg_s2 = base_seg_s2 + self.edge_mask_refiner(
-            torch.cat([edge_out["edge_feat"], seg_prob_s2, edge_prob_s2], dim=1)
-        )
+            dsbr_out = self.dsbr(f_joint)
+            base_seg_s2 = dsbr_out["seg_logits"]
+            edge_prob_s2 = torch.sigmoid(edge_out["edge_logits_low"])
+            seg_prob_s2 = torch.sigmoid(base_seg_s2)
+            refined_seg_s2 = base_seg_s2 + self.edge_mask_refiner(
+                torch.cat([edge_out["edge_feat"], seg_prob_s2, edge_prob_s2], dim=1)
+            )
 
-        seg_logits = F.interpolate(refined_seg_s2, size=(h, w), mode="bilinear", align_corners=False)
-        dsbr_bnd_logits = F.interpolate(dsbr_out["boundary_logits"], size=(h, w), mode="bilinear", align_corners=False)
-        coarse_bnd_logits = F.interpolate(
-            dsbr_out["coarse_boundary_logits"], size=(h, w), mode="bilinear", align_corners=False
-        )
-        edge_ref_logits = F.interpolate(edge_out["edge_logits_low"], size=(h, w), mode="bilinear", align_corners=False)
+            seg_logits = F.interpolate(refined_seg_s2, size=(h, w), mode="bilinear", align_corners=False)
+            dsbr_bnd_logits = F.interpolate(dsbr_out["boundary_logits"], size=(h, w), mode="bilinear", align_corners=False)
+            coarse_bnd_logits = F.interpolate(
+                dsbr_out["coarse_boundary_logits"], size=(h, w), mode="bilinear", align_corners=False
+            )
+            edge_ref_logits = F.interpolate(edge_out["edge_logits_low"], size=(h, w), mode="bilinear", align_corners=False)
 
-        alpha = self.bnd_logit_alpha.clamp(0.1, 0.9)
-        bnd_logits = alpha * dsbr_bnd_logits + (1.0 - alpha) * edge_ref_logits
+            alpha = self.bnd_logit_alpha.clamp(0.1, 0.9)
+            bnd_logits = alpha * dsbr_bnd_logits + (1.0 - alpha) * edge_ref_logits
+        else:
+            f_joint = f_sem
+            dsbr_out = self.dsbr(f_joint)
+            seg_logits = F.interpolate(dsbr_out["seg_logits"], size=(h, w), mode="bilinear", align_corners=False)
+            dsbr_bnd_logits = F.interpolate(dsbr_out["boundary_logits"], size=(h, w), mode="bilinear", align_corners=False)
+            coarse_bnd_logits = F.interpolate(
+                dsbr_out["coarse_boundary_logits"], size=(h, w), mode="bilinear", align_corners=False
+            )
+            edge_ref_logits = None
+            bnd_logits = dsbr_bnd_logits
 
         return ModelOutput(
             seg_logits=seg_logits,

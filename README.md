@@ -4,22 +4,22 @@
 [![PyTorch 2.0+](https://img.shields.io/badge/PyTorch-2.0+-orange.svg)](https://pytorch.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 
-Official PyTorch implementation for **SAM-CEBNet** (*Foundation-Guided Corner and Edge Refinement Network Family (SAM-2 & SAM-3) for High-Precision Building Footprint Extraction in High-Resolution Remote Sensing Imagery*) along with a unified, benchmark-ready implementation suite of state-of-the-art remote sensing methods (2022–2026).
+Official PyTorch implementation for **SAM-CEBNet** (*SAM-CEBNet: Foundation-Guided Boundary and Corner Refinement for Building Footprints*) along with a unified, benchmark-ready implementation suite of state-of-the-art remote sensing methods (2022–2026).
 
 ---
 
 ## 🌟 Key Features
 
 * **Proposed Architecture Family**:
-  * **SAM-CEBNet**: SAM-2 Hiera foundation perception encoder + High-Frequency Edge Cross-Attention + Corner-Guided BiFPN + DSBR Decoder.
+  * **SAM2-CEBNet**: SAM-2 Hiera foundation perception encoder + High-Frequency Edge Cross-Attention + Corner-Guided BiFPN + DSBR Decoder.
   * **SAM3-CEBNet**: SAM-3 perception backbone with promptable concept segmentation (PCS) tokens and decoupled global presence gating.
 * **Chronological SOTA Benchmark Suite (2022–2026)**:
-  * **CBRNet** (*Chen et al., IEEE TGRS 2026*) — Corner-Guided Boundary Refinement.
-  * **CGCCE-Net** (*Wang et al., Information Sciences 2026*) — Change-Guided Cross-Correlation.
-  * **EdgeRefNet** (*Hima et al., IEEE TGRS 2026*) — Edge-Guided Refinement with EDB/EEM blocks.
+  * **CBRNet** (*Huang et al., IEEE TGRS 2026*) — Corner-Guided Boundary Refinement.
+  * **CGCCE-Net** (*Wang, C., Gao, and Li, Information Sciences 2026*) — Change-Guided Cross-Correlation.
+  * **EdgeRefNet** (*Hussin et al., IEEE TGRS 2026*) — Edge-Guided Refinement with EDB/EEM blocks.
   * **GMFIMamba** (*Xu et al., EAAI 2026*) — Group Mamba Feature Interaction (GMBFIM) + MCFEM.
-  * **SemiBCD** (*Liu et al., IEEE TGRS 2026*) — Semi-supervised VLM pseudo-supervision.
-  * **KGBDCNet** (*Wang et al., ISPRS JPRS 2026*) — Keyword-guided damage captioning + Space-Scan Mamba.
+  * **SemiBCD** (*Liu, W., et al., IEEE TGRS 2026*) — Semi-supervised VLM pseudo-supervision.
+  * **KGBDCNet** (*Wang, D., et al., ISPRS JPRS 2026*) — Keyword-guided damage captioning + Space-Scan Mamba.
   * **SAM2-CD** (*Qin et al., IEEE JSTARS 2025*) — Bi-temporal change detection with SAM2.
   * **BiSAM-CD** (*Qin et al., IEEE TGRS 2025*) — Zero-shot bi-temporal change detection.
   * **Improved Mask R-CNN** (*Han et al., CIS 2022*) — Anchor-optimized building detection.
@@ -47,6 +47,7 @@ Official PyTorch implementation for **SAM-CEBNet** (*Foundation-Guided Corner an
 ├── predict.py                # Single-image and pair inference script
 ├── run_pipeline.py           # Unified end-to-end multi-method execution pipeline
 ├── run_fair_comparison_2026.py # Fair benchmark evaluation across all 2026 models
+├── run_ablation_2026.py      # Controlled component ablation for SAM-CEBNet
 ├── inspect_results.py        # Benchmark results viewer
 ├── requirements.txt          # Python dependencies
 ├── setup.py                  # Standard package configuration
@@ -168,12 +169,19 @@ python evaluate.py --model sam_cebnet --checkpoint outputs/sam_cebnet/best_model
 ### 2. Run Comprehensive 2026 Fair Comparison Benchmark
 Runs all 2026 architectures under identical experimental conditions (Scratch, Pretrained Backbone, WHU Transfer):
 ```bash
-python run_fair_comparison_2026.py --data_dir ./dataset --epochs 50 --img_size 256
+python run_fair_comparison_2026.py --data_dir ./dataset --epochs 20 --img_size 128
+```
+Run controlled progressive architectural ablation for SAM-CEBNet:
+```bash
+python run_ablation_2026.py
 ```
 Inspect summarized comparison results:
 ```bash
 python inspect_results.py
 ```
+
+### 3. Data Availability
+The WHU Building Dataset used in stage-one pretraining is publicly available from its original authors. Because the Hue City orthophoto tiles and building annotations belong to an internal project at the Multi-sector Digital Data Solutions Center (MDS Center), VNPT Information Technology Company (VNPT-IT), the raw GeoTIFF files are not hosted in this repository, but access can be requested from the corresponding author for non-commercial research.
 
 ---
 
@@ -204,10 +212,10 @@ python predict.py \
 If you find this code or dataset useful in your research, please cite:
 
 ```bibtex
-@article{nguyen2026samcebnet,
-  title={SAM-CEBNet: Foundation-Guided Corner and Edge Refinement Network Family (SAM-2 \& SAM-3) for High-Precision Building Footprint Extraction in High-Resolution Remote Sensing Imagery},
-  author={Nguyen, Hai and Cheng, Bei and Tran, Anh-Tuan and Le, Minh-Duc},
-  journal={IEEE Transactions on Geoscience and Remote Sensing (TGRS)},
+@article{dinh2026samcebnet,
+  title={SAM-CEBNet: Foundation-Guided Boundary and Corner Refinement for Building Footprints},
+  author={Dinh, Thi-Mai-Anh and To, Nguyen-Ngoc-Nguyen and Huynh, Luong-Huy-Thong and Tran, Dai-Hiep and Pham, Thi-Thu-Hien and Hoang, Vinh Truong and Le, Thanh-Hai},
+  journal={Geo-spatial Information Science (Under Review)},
   year={2026}
 }
 ```

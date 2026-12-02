@@ -37,6 +37,8 @@ make_figures.py
 redraw_fig2_cbrnet_style.py
 MML2OMML.XSL
 manuscript_figures/
+revision/
+graphify-out/
 *.docx
 ~$*.docx
 *.doc

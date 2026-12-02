@@ -2,9 +2,9 @@
 Fair Comparison Suite for all 2026 Remote Sensing Models on the Hue Dataset.
 
 Evaluates all 7 models from 2026:
-1. CBRNet (Chen et al., IEEE TGRS 2026)
+1. CBRNet (Huang et al., IEEE TGRS 2026)
 2. CGCCE-Net (Wang et al., Information Sciences 2026)
-3. EdgeRefNet (Hima et al., IEEE TGRS 2026)
+3. EdgeRefNet (Hussin et al., IEEE TGRS 2026)
 4. GMFIMamba (Xu et al., EAAI 2026)
 5. SemiBCD (Liu et al., IEEE TGRS 2026)
 6. KGBDCNet (Wang et al., ISPRS JPRS 2026)
@@ -31,21 +31,21 @@ MODELS_2026 = [
     {
         "key": "cbrnet",
         "name": "CBRNet",
-        "authors_venue": "Chen et al., IEEE TGRS 2026",
+        "authors_venue": "Huang et al., IEEE TGRS 2026",
         "task": "Single-Image Building",
         "arch_desc": "Corner-Guided Boundary Refinement + BiFPN + DSBR",
     },
     {
         "key": "cgcce_net",
         "name": "CGCCE-Net",
-        "authors_venue": "Wang et al., Information Sciences 2026",
+        "authors_venue": "Wang, C., Gao, and Li, Information Sciences 2026",
         "task": "Change Detection / Footprint",
         "arch_desc": "Global Cross-Correlation + Semantic Cognitive Enhancement",
     },
     {
         "key": "edgerefnet",
         "name": "EdgeRefNet",
-        "authors_venue": "Hima et al., IEEE TGRS 2026",
+        "authors_venue": "Hussin et al., IEEE TGRS 2026",
         "task": "Change Detection / Footprint",
         "arch_desc": "Sobel Edge Guidance + EDB/EEM Blocks + Cross-Attention",
     },
