@@ -215,7 +215,7 @@ If you find this code or dataset useful in your research, please cite:
 @article{dinh2026samcebnet,
   title={SAM-CEBNet: Foundation-Guided Boundary and Corner Refinement for Building Footprints},
   author={Dinh, Thi-Mai-Anh and To, Nguyen-Ngoc-Nguyen and Huynh, Luong-Huy-Thong and Tran, Dai-Hiep and Pham, Thi-Thu-Hien and Hoang, Vinh Truong and Le, Thanh-Hai},
-  journal={Geo-spatial Information Science (Under Review)},
+  journal={Submitting},
   year={2026}
 }
 ```
